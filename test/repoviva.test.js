@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { analyzeFile } from '../src/lib/analyze.js'
-import { parseRepoUrl, pickSourceFiles } from '../src/lib/github.js'
+import { loadRepo, parseRepoUrl, pickSourceFiles } from '../src/lib/github.js'
 import { gradeAnswer } from '../src/lib/grade.js'
 import { buildQuestions } from '../src/lib/questions.js'
 
@@ -42,6 +42,49 @@ it('skips dependencies, builds, tests and non-code files', () => {
   const tree = ['src/a.js', 'node_modules/x/i.js', 'dist/a.js', 'a.test.js', 'README.md', 'b.min.js']
     .map((path) => ({ path, type: 'blob', size: 10 }))
   expect(pickSourceFiles(tree).map((f) => f.path)).toEqual(['src/a.js'])
+})
+
+describe('loadRepo', () => {
+  const target = { owner: 'ada', repo: 'engine' }
+  const limited = () =>
+    new Response('{}', { status: 403, headers: { 'x-ratelimit-reset': '1798016188' } })
+  const serve = (routes) =>
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const match = Object.keys(routes).find((part) => url.includes(part))
+      return match ? routes[match]() : new Response('', { status: 404 })
+    }))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('reads from GitHub first', async () => {
+    const onBackup = vi.fn()
+    serve({
+      'api.github.com': () => Response.json({ tree: [{ type: 'blob', path: 'a.js', size: 5 }] }),
+      'raw.githubusercontent.com': () => new Response('let a'),
+    })
+    expect(await loadRepo(target, onBackup)).toEqual([{ path: 'a.js', code: 'let a' }])
+    expect(onBackup).not.toHaveBeenCalled()
+  })
+
+  it('uses the backup when the limit is used up, on main or master', async () => {
+    const onBackup = vi.fn()
+    serve({
+      'api.github.com': limited,
+      '@master?': () => Response.json({ files: [{ name: '/src/a.js', size: 5 }] }),
+      'cdn.jsdelivr.net/gh/ada/engine@master/src/a.js': () => new Response('let b'),
+    })
+    expect(await loadRepo(target, onBackup)).toEqual([{ path: 'src/a.js', code: 'let b' }])
+    expect(onBackup).toHaveBeenCalledOnce()
+  })
+
+  it('explains the limit when the backup fails too', async () => {
+    serve({ 'api.github.com': limited })
+    await expect(loadRepo(target)).rejects.toThrow(/hourly limit.*Try again after .*hotspot/)
+  })
+
+  it('says when a repo does not exist', async () => {
+    serve({})
+    await expect(loadRepo(target)).rejects.toThrow('Repo not found')
+  })
 })
 
 describe('analyzeFile', () => {

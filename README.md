@@ -31,7 +31,7 @@ Everything runs in the browser. There is no server and no API key.
 ## Current limits
 
 - JavaScript and TypeScript only.
-- Public repos only. GitHub allows 60 requests an hour without signing in, and each repo uses one.
+- Public repos only. GitHub allows 60 requests an hour per internet connection without signing in, shared by everyone on the same Wi-Fi. When they run out, RepoViva uses jsDelivr's public copy, which can be a few hours old and only covers `main` or `master`.
 - Questions come from fixed templates. **There is no AI model yet.**
 - Grading looks for key words, so it can tell that you mentioned something but not that you were right.
 

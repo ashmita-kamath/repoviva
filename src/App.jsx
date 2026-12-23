@@ -12,6 +12,7 @@ export default function App() {
   const [url, setUrl] = useState('')
   const [status, setStatus] = useState('idle')
   const [error, setError] = useState('')
+  const [usingBackup, setUsingBackup] = useState(false)
   const [session, setSession] = useState(null)
   const [index, setIndex] = useState(0)
   const [answer, setAnswer] = useState('')
@@ -25,9 +26,10 @@ export default function App() {
       return
     }
     setError('')
+    setUsingBackup(false)
     setStatus('loading')
     try {
-      const files = await loadRepo(target)
+      const files = await loadRepo(target, () => setUsingBackup(true))
       const questions = buildQuestions(analyzeRepo(files))
       if (questions.length === 0) {
         throw new Error('This repo has too little code to ask about. Try a bigger project.')
@@ -71,6 +73,9 @@ export default function App() {
               {status === 'loading' ? 'Reading code…' : 'Start viva'}
             </button>
           </div>
+          {status === 'loading' && usingBackup && (
+            <p role="status">GitHub’s hourly limit is used up, so this is using a backup copy. It can take up to 40 seconds.</p>
+          )}
           {error && <p className="error" role="alert">{error}</p>}
         </form>
       </main>
